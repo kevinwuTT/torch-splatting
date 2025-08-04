@@ -3,6 +3,7 @@ import torch
 import torch.nn as nn
 import math
 from einops import reduce
+import sys
 
 def inverse_sigmoid(x):
     return torch.log(x/(1-x))
@@ -20,7 +21,7 @@ def build_rotation(r):
 
     q = r / norm[:, None]
 
-    R = torch.zeros((q.size(0), 3, 3), device='cuda')
+    R = torch.zeros((q.size(0), 3, 3), device='cpu')
 
     r = q[:, 0]
     x = q[:, 1]
@@ -41,7 +42,7 @@ def build_rotation(r):
 
 
 def build_scaling_rotation(s, r):
-    L = torch.zeros((s.shape[0], 3, 3), dtype=torch.float, device="cuda")
+    L = torch.zeros((s.shape[0], 3, 3), dtype=torch.float, device="cpu")
     R = build_rotation(r)
 
     L[:,0,0] = s[:,0]
@@ -53,7 +54,7 @@ def build_scaling_rotation(s, r):
 
 
 def strip_lowerdiag(L):
-    uncertainty = torch.zeros((L.shape[0], 6), dtype=torch.float, device="cuda")
+    uncertainty = torch.zeros((L.shape[0], 6), dtype=torch.float, device="cpu")
     uncertainty[:, 0] = L[:, 0, 0]
     uncertainty[:, 1] = L[:, 0, 1]
     uncertainty[:, 2] = L[:, 0, 2]
@@ -160,8 +161,7 @@ class GaussRenderer(nn.Module):
         self.active_sh_degree = active_sh_degree
         self.debug = False
         self.white_bkgd = white_bkgd
-        self.pix_coord = torch.stack(torch.meshgrid(torch.arange(256), torch.arange(256), indexing='xy'), dim=-1).to('cuda')
-        
+        self.pix_coord = torch.stack(torch.meshgrid(torch.arange(256), torch.arange(256), indexing='xy'), dim=-1).to('cpu')
     
     def build_color(self, means3D, shs, camera):
         rays_o = camera.camera_center
@@ -169,14 +169,14 @@ class GaussRenderer(nn.Module):
         color = eval_sh(self.active_sh_degree, shs.permute(0,2,1), rays_d)
         color = (color + 0.5).clip(min=0.0)
         return color
-    
+
     def render(self, camera, means2D, cov2d, color, opacity, depths):
         radii = get_radius(cov2d)
         rect = get_rect(means2D, radii, width=camera.image_width, height=camera.image_height)
-        
-        self.render_color = torch.ones(*self.pix_coord.shape[:2], 3).to('cuda')
-        self.render_depth = torch.zeros(*self.pix_coord.shape[:2], 1).to('cuda')
-        self.render_alpha = torch.zeros(*self.pix_coord.shape[:2], 1).to('cuda')
+
+        self.render_color = torch.ones(*self.pix_coord.shape[:2], 3)
+        self.render_depth = torch.zeros(*self.pix_coord.shape[:2], 1)
+        self.render_alpha = torch.zeros(*self.pix_coord.shape[:2], 1)
 
         TILE_SIZE = 64
         for h in range(0, camera.image_height, TILE_SIZE):
