@@ -19,10 +19,17 @@ def get_rays_single_image(H, W, intrinsics, c2w, render_stride=1):
         u = u.reshape(-1).astype(dtype=np.float32)  # + 0.5    # add half pixel
         v = v.reshape(-1).astype(dtype=np.float32)  # + 0.5
         pixels = np.stack((u, v, np.ones_like(u)), axis=0)  # (3, H*W)
-        pixels = torch.from_numpy(pixels).to(device)
+        pixels = torch.from_numpy(pixels)
         batched_pixels = pixels.unsqueeze(0).repeat(len(intrinsics), 1, 1)
+        # torch.inverse does not work with half precision, so convert to single then reconvert to half
+        assert intrinsics.is_floating_point()
+        if torch.finfo(intrinsics.dtype).bits < 32:
+            instr_inv = torch.inverse(intrinsics[:, :3, :3].to(torch.float)).to(intrinsics.dtype)
+            batched_pixels = batched_pixels.to(intrinsics.dtype)
+        else:
+            instr_inv = torch.inverse(intrinsics[:, :3, :3])
         rays_d = (
-            c2w[:, :3, :3].bmm(torch.inverse(intrinsics[:, :3, :3])).bmm(batched_pixels)
+            c2w[:, :3, :3].bmm(instr_inv).bmm(batched_pixels)
         ).transpose(1, 2)
 
         rays_o = (

@@ -31,12 +31,18 @@ class Camera(nn.Module):
         self.FoVy = focal2fov(self.focal_y, height)
         self.image_width = int(width)
         self.image_height = int(height)
-        self.world_view_transform = torch.linalg.inv(c2w).permute(1,0)
+        # torch.inverse does not work with half precision, so convert to single then reconvert to half
+        assert c2w.is_floating_point()
+        if torch.finfo(c2w.dtype).bits < 32:
+            self.world_view_transform = torch.linalg.inv(c2w.to(torch.float)).permute(1,0).to(c2w.dtype)
+            self.camera_center = self.world_view_transform.to(torch.float).inverse()[3, :3].to(c2w.dtype)
+        else:
+            self.world_view_transform = torch.linalg.inv(c2w).permute(1,0)
+            self.camera_center = self.world_view_transform.inverse()[3, :3]
         self.intrinsic = intrinsic
         self.c2w = c2w
-        self.projection_matrix = getProjectionMatrix(znear=self.znear, zfar=self.zfar, fovX=self.FoVx, fovY=self.FoVy).transpose(0,1).to(device)
+        self.projection_matrix = getProjectionMatrix(znear=self.znear, zfar=self.zfar, fovX=self.FoVx, fovY=self.FoVy).transpose(0,1)
         self.full_proj_transform = self.world_view_transform @ self.projection_matrix
-        self.camera_center = self.world_view_transform.inverse()[3, :3]
 
 
 def fov2focal(fov, pixels):

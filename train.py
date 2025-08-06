@@ -25,7 +25,10 @@ class GSSTrainer(Trainer):
         self.model = kwargs.get('model')
         self.lambda_dssim = 0.2
         self.lambda_depth = 0.0
-    
+
+        if kwargs.get('fp16'):
+            torch.set_default_dtype(torch.float16)
+
     def on_train_step(self):
         ind = np.random.choice(len(self.data['camera']))
         camera = self.data['camera'][ind]
@@ -101,17 +104,19 @@ def get_dispatch_core_config():
 
 
 def run_train():
+    use_fp16 = True
+    to_dtype = torch.float16 if use_fp16 else torch.float
     device = 'cpu'
     folder = './B075X65R3X'
     data = read_all(folder, resize_factor=0.5)
-    data = {k: v.to(device) for k, v in data.items()}
-    data['depth_range'] = torch.Tensor([[1,3]]*len(data['rgb'])).to(device)
+    data = {k: v.to(to_dtype) for k, v in data.items()}
+    data['depth_range'] = torch.Tensor([[1,3]]*len(data['rgb'])).to(to_dtype)
 
 
     points = get_point_clouds(data['camera'], data['depth'], data['alpha'], data['rgb'])
     raw_points = points.random_sample(2**14)
     # raw_points.write_ply(open('points.ply', 'wb'))
-    
+
     device_id = 0
     l1_small_size = 16384
     dispatch_core_config = get_dispatch_core_config()
@@ -138,16 +143,16 @@ def run_train():
     gaussModel = GaussModel(sh_degree=4, debug=False,)
     gaussModel.create_from_pcd(pcd=raw_points)
     gaussRenderer = GaussRenderer(**render_kwargs)
-    gaussRenderer = torch.compile(gaussRenderer, backend=torch_ttnn.backend, options=option)
+    # gaussRenderer = torch.compile(gaussRenderer, backend=torch_ttnn.backend, options=option)
 
     trainer = GSSTrainer(model=gaussModel, 
         data=data,
         train_batch_size=1, 
-        train_num_steps=2,
+        train_num_steps=1,
         i_image =100,
         train_lr=1e-3, 
         amp=False,
-        fp16=False,
+        fp16=use_fp16,
         results_folder='result/test',
         gauss_render_model=gaussRenderer,
         render_kwargs=render_kwargs,

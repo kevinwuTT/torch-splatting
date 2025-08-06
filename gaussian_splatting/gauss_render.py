@@ -42,7 +42,7 @@ def build_rotation(r):
 
 
 def build_scaling_rotation(s, r):
-    L = torch.zeros((s.shape[0], 3, 3), dtype=torch.float, device="cpu")
+    L = torch.zeros((s.shape[0], 3, 3), device="cpu")
     R = build_rotation(r)
 
     L[:,0,0] = s[:,0]
@@ -54,7 +54,7 @@ def build_scaling_rotation(s, r):
 
 
 def strip_lowerdiag(L):
-    uncertainty = torch.zeros((L.shape[0], 6), dtype=torch.float, device="cpu")
+    uncertainty = torch.zeros((L.shape[0], 6), device="cpu")
     uncertainty[:, 0] = L[:, 0, 0]
     uncertainty[:, 1] = L[:, 0, 1]
     uncertainty[:, 2] = L[:, 0, 2]
@@ -161,7 +161,7 @@ class GaussRenderer(nn.Module):
         self.active_sh_degree = active_sh_degree
         self.debug = False
         self.white_bkgd = white_bkgd
-        self.pix_coord = torch.stack(torch.meshgrid(torch.arange(256), torch.arange(256), indexing='xy'), dim=-1).to('cpu')
+        self.pix_coord = torch.stack(torch.meshgrid(torch.arange(256), torch.arange(256), indexing='xy'), dim=-1)
     
     def build_color(self, means3D, shs, camera):
         rays_o = camera.camera_center
@@ -194,7 +194,7 @@ class GaussRenderer(nn.Module):
                 sorted_depths, index = torch.sort(depths[in_mask])
                 sorted_means2D = means2D[in_mask][index]
                 sorted_cov2d = cov2d[in_mask][index] # P 2 2
-                sorted_conic = sorted_cov2d.inverse() # inverse of variance
+                sorted_conic = sorted_cov2d.to(torch.float).inverse().to(torch.float16) # inverse of variance
                 sorted_opacity = opacity[in_mask][index]
                 sorted_color = color[in_mask][index]
                 dx = (tile_coord[:,None,:] - sorted_means2D[None,:]) # B P 2
